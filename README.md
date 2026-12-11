@@ -4,9 +4,13 @@ Windows x64용 한국어 압축 파일 관리자입니다. MooView의 회색 패
 
 [Windows x64 포터블 ZIP 다운로드](https://github.com/vegitaprince/MooZip/releases/download/v1.3.1/MooZip-Portable-1.3.1-x64.zip) · [모든 배포 파일](https://github.com/vegitaprince/MooZip/releases/latest)
 
+## 실행하기
+
+공식 ZIP 전체를 계속 사용할 폴더에 풀고 **MooZip.exe**를 실행하세요. 앱에서 압축하거나 풀 때는 인증서 등록이 필요 없습니다.
+
 ## Windows 11 첫 우클릭 메뉴
 
-ZIP 전체를 계속 사용할 폴더에 풀고 **MooZip.exe**를 실행하세요. 왼쪽 아래 **탐색기 메뉴 등록**을 한 번 누르면, ZIP·7Z·RAR·TAR 파일 하나를 우클릭한 첫 화면에 **MooZip**이 표시됩니다.
+왼쪽 아래 **탐색기 메뉴 등록**을 누르세요. 등록이 끝나면 ZIP·7Z·RAR·TAR 파일 하나를 우클릭한 첫 화면에 **MooZip**이 표시됩니다. 처음 등록할 때 Windows에 오류 **0x800B0109**가 표시되면 아래 절차를 따르세요.
 
 - **알아서 풀기**는 최상위 항목이 여러 개면 압축 파일 이름의 폴더에 모아 풉니다.
 - **여기에 풀기**는 압축 파일이 있는 폴더에 풉니다. 앱에서 압축 파일을 열었을 때도 위쪽에 같은 버튼이 표시됩니다.
@@ -15,11 +19,26 @@ ZIP 전체를 계속 사용할 폴더에 풀고 **MooZip.exe**를 실행하세�
 
 Windows 10에서는 기존 탐색기 메뉴에 등록됩니다. 파일 연결은 앱의 **기본 앱 설정…**에서 지정하세요. 폴더를 이동하거나 제거하려면 먼저 그 폴더에서 PowerShell로 `.\MooZip.exe --unregister`를 실행하고, 새 위치에서 메뉴를 다시 등록하세요.
 
-### 새 PC에서 메뉴 서명 확인
+### Windows 11 메뉴 인증서 확인 및 등록
 
-앱의 압축 기능은 ZIP을 푼 즉시 사용할 수 있습니다. Windows 11 메뉴는 서명된 확장 패키지를 별도로 등록합니다. 공식 포터블 ZIP에는 메뉴 전용 자체 서명 공개 인증서 **MooZipExplorer.cer**가 포함되어 있습니다. 인증서 SHA-256은 공식 릴리스 설명에 게시되어 있습니다.
+공식 1.3.1 ZIP의 **MooZipExplorer.cer**는 Windows 11 우클릭 메뉴 확장용 자체 서명 공개 인증서입니다. 인증서의 발급 대상과 발급자는 모두 **MooZip Explorer**입니다.
 
-Windows가 신뢰 오류 **0x800B0109**를 표시하면 공식 릴리스와 공개 인증서의 SHA-256을 먼저 대조하세요. 이 인증서를 신뢰하기로 결정한 경우, 인증서 파일을 열고 **인증서 설치 → 로컬 컴퓨터 → 모든 인증서를 다음 저장소에 저장 → 신뢰할 수 있는 사람**을 선택한 다음 앱의 **탐색기 메뉴 등록**을 다시 누르세요. 관리자 승인이 필요하며 이 PC의 모든 계정에 적용됩니다. 개발 모드를 켤 필요는 없습니다. 메뉴 등록 해제 후에는 Windows의 컴퓨터 인증서 관리에서 이 인증서를 별도로 제거할 수 있습니다.
+1. 압축을 푼 **MooZip** 폴더에서 PowerShell을 열고 파일의 SHA-256을 확인하세요.
+
+   ```powershell
+   Get-FileHash -Algorithm SHA256 -LiteralPath .\MooZipExplorer.cer
+   ```
+
+2. 출력된 **Hash**를 다음 값과 대조하세요. 값이 다르면 등록을 중단하고 공식 릴리스에서 ZIP을 다시 받으세요. [MooZip 1.3.1 공식 릴리스](https://github.com/vegitaprince/MooZip/releases/tag/v1.3.1)
+
+   ```text
+   BBFF0D70EEA157400ADE41B054EAFBDB6EEB96A3F1BE1DA118CC5541746D196F
+   ```
+
+3. 값이 일치하고 이 PC에서 인증서를 신뢰하기로 했다면 **MooZipExplorer.cer**를 열고 **인증서 설치 → 로컬 컴퓨터 → 모든 인증서를 다음 저장소에 저장 → 신뢰할 수 있는 사람**을 선택하세요. **로컬 컴퓨터**에 등록하려면 관리자 승인이 필요하며 인증서 신뢰는 이 PC에 적용됩니다.
+4. MooZip에서 **탐색기 메뉴 등록**을 다시 누르세요. 메뉴 등록을 나중에 해제한 뒤에는 Windows의 컴퓨터 인증서 관리에서 이 인증서를 별도로 제거할 수 있습니다.
+
+[Microsoft의 MSIX 인증서 오류 안내](https://learn.microsoft.com/en-us/windows/msix/msix-troubleshooting-guide#0x800b0109--certificate-chain-not-trusted)
 
 ## 업데이트
 
