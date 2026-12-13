@@ -39,6 +39,41 @@ internal static class WindowsIntegration
     static void DeleteTree(string path) => Registry.CurrentUser.DeleteSubKeyTree(path, false);
     static void Notify() => SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
 
+    internal static void RefreshTypeNames()
+    {
+        bool changed = false;
+        try
+        {
+            foreach (string ext in Extensions)
+            {
+                string path = Classes + ProgId(ext);
+                string label = ext[1..].ToUpperInvariant() + " 압축 파일";
+                if (Get(path, "") != "MooZip " + label) continue;
+                using var key = Registry.CurrentUser.OpenSubKey(path, writable: true);
+                if (key == null) continue;
+                key.SetValue("", label);
+                changed = true;
+            }
+        }
+        catch (Exception error) when (error is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            Debug.WriteLine(error.Message);
+        }
+        if (changed) Notify();
+    }
+
+    static void RegisterTypeNames()
+    {
+        foreach (string ext in Extensions)
+        {
+            string path = Classes + ProgId(ext);
+            using var key = Registry.CurrentUser.OpenSubKey(path, writable: true);
+            if (key == null) continue;
+            key.SetValue("", ext[1..].ToUpperInvariant() + " 압축 파일");
+            key.DeleteValue("FriendlyTypeName", false);
+        }
+    }
+
     static void RegisterFormats()
     {
         Set(Capabilities, "ApplicationName", "MooZip");
@@ -50,7 +85,6 @@ internal static class WindowsIntegration
         {
             string prog = ProgId(ext);
             string key = Classes + prog;
-            Set(key, "", "MooZip " + ext[1..].ToUpperInvariant() + " 압축 파일");
             Set(key + @"\DefaultIcon", "", Icon);
             Set(key + @"\shell\open\command", "", $"\"{Exe}\" \"%1\"");
             Set(key + @"\Application", "ApplicationName", "MooZip");
@@ -61,6 +95,7 @@ internal static class WindowsIntegration
             openWith.SetValue(prog, Array.Empty<byte>(), RegistryValueKind.None);
         }
         Set(Registered, "MooZip", Capabilities);
+        RegisterTypeNames();
         Notify();
     }
 
@@ -73,6 +108,11 @@ internal static class WindowsIntegration
         {
             RegisterFormats();
             Set(@"Software\MooZip", "AssociationOwner", Exe);
+        }
+        else
+        {
+            RegisterTypeNames();
+            Notify();
         }
         string uri = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000)
             ? "ms-settings:defaultapps?registeredAppUser=MooZip" : "ms-settings:defaultapps";
@@ -154,5 +194,3 @@ internal static class WindowsIntegration
         Notify();
     }
 }
-
-

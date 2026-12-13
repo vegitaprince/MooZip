@@ -48,6 +48,7 @@ public partial class App : Application
             }
             return;
         }
+        WindowsIntegration.RefreshTypeNames();
         var window = new MainWindow();
         MainWindow = window;
         window.Show();

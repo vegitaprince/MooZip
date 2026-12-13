@@ -1,8 +1,8 @@
-# MooZip 1.3.1
+# MooZip 1.3.2
 
 Windows x64용 한국어 압축 파일 관리자입니다. MooView의 회색 패널, 왼쪽 도구막대, 밝은 테마와 어두운 테마를 사용합니다.
 
-[Windows x64 포터블 ZIP 다운로드](https://github.com/vegitaprince/MooZip/releases/download/v1.3.1/MooZip-Portable-1.3.1-x64.zip) · [모든 배포 파일](https://github.com/vegitaprince/MooZip/releases/latest)
+[Windows x64 포터블 ZIP 다운로드](https://github.com/vegitaprince/MooZip/releases/download/v1.3.2/MooZip-Portable-1.3.2-x64.zip) · [모든 배포 파일](https://github.com/vegitaprince/MooZip/releases/latest)
 
 ## 실행하기
 
@@ -21,7 +21,7 @@ Windows 10에서는 기존 탐색기 메뉴에 등록됩니다. 파일 연결은
 
 ### Windows 11 메뉴 인증서 확인 및 등록
 
-공식 1.3.1 ZIP의 **MooZipExplorer.cer**는 Windows 11 우클릭 메뉴 확장용 자체 서명 공개 인증서입니다. 인증서의 발급 대상과 발급자는 모두 **MooZip Explorer**입니다.
+공식 1.3.2 ZIP의 **MooZipExplorer.cer**는 Windows 11 우클릭 메뉴 확장용 자체 서명 공개 인증서입니다. 인증서의 발급 대상과 발급자는 모두 **MooZip Explorer**입니다.
 
 1. 압축을 푼 **MooZip** 폴더에서 PowerShell을 열고 파일의 SHA-256을 확인하세요.
 
