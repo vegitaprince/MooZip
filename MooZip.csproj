@@ -2,10 +2,11 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
-    <Version>1.3.2</Version><Product>MooZip</Product><Description>압축 파일 관리자</Description>
-    <DefaultItemExcludes>$(DefaultItemExcludes);artifacts/**</DefaultItemExcludes><ApplicationManifest>app.manifest</ApplicationManifest><ApplicationIcon>Assets/MooZip.ico</ApplicationIcon><DebugType>none</DebugType>
+    <Version>1.4.0</Version><Product>MooZip</Product><Description>압축 파일 관리자</Description>
+    <DefaultItemExcludes>$(DefaultItemExcludes);artifacts/**;tests/**</DefaultItemExcludes><ApplicationManifest>app.manifest</ApplicationManifest><ApplicationIcon>Assets/MooZip.ico</ApplicationIcon><DebugType>none</DebugType>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="MooZip.Tests"/>
     <PackageReference Include="SharpCompress" Version="0.50.10"/>
     <Resource Include="Assets/MooZip.png"/><Resource Include="Assets/MooZip.ico"/>
     <Content Include="ThirdParty.txt" CopyToOutputDirectory="PreserveNewest" />

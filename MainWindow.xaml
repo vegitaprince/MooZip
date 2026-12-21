@@ -43,12 +43,22 @@
 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><Button Content="압축 파일 열기" Style="{StaticResource Primary}" Padding="19,10" Click="OpenClicked"/><Button Content="새로 압축" Margin="8,0,0,0" Padding="19,10" Click="NewClicked"/></StackPanel>
 </StackPanel></Border>
 <Grid x:Name="BrowserPane" Visibility="Collapsed"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
-<WrapPanel Margin="0,0,0,12"><Button Content="알아서 풀기" Style="{StaticResource Primary}" Click="SmartClicked" ToolTip="압축 파일이 있는 위치에 내부 구조에 맞춰 풀기"/>
+<WrapPanel Margin="0,0,0,12">
+<WrapPanel.Resources><Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Padding" Value="12,8"/></Style></WrapPanel.Resources>
+<Button Content="알아서 풀기" Style="{StaticResource Primary}" Click="SmartClicked" ToolTip="압축 파일이 있는 위치에 내부 구조에 맞춰 풀기"/>
 <Button x:Name="ExtractHereButton" Content="여기에 풀기" Margin="6,0,0,0" Click="ExtractHereClicked" ToolTip="압축 파일이 있는 폴더에 전체 항목 풀기"/>
 <Button Content="전체 풀기…" Margin="6,0,0,0" Click="AllClicked"/><Button x:Name="SelectedButton" Content="선택 풀기…" Margin="6,0,0,0" Click="SelectedClicked"/><Button Content="검사" Margin="6,0,0,0" Click="TestClicked" ToolTip="모든 항목을 읽어 무결성 검사"/></WrapPanel>
-<DockPanel Grid.Row="1" Margin="0,0,0,10"><TextBlock Text="검색" VerticalAlignment="Center" Margin="0,0,10,0"/><TextBox x:Name="SearchBox" AutomationProperties.Name="파일 이름 또는 경로 검색" ToolTip="파일 이름 또는 경로 검색 (Ctrl+F)" TextChanged="FilterChanged"/></DockPanel>
+<DockPanel Grid.Row="1" Margin="0,0,0,10">
+<Button x:Name="OpenMemberButton" DockPanel.Dock="Right" Margin="10,0,0,0" Content="임시 열기" IsEnabled="False" Click="OpenMemberClicked" ToolTipService.ShowOnDisabled="True" ToolTip="파일 하나를 선택해 기본 앱으로 열기 (더블클릭 또는 Enter)"/>
+<TextBlock Text="검색" VerticalAlignment="Center" Margin="0,0,10,0"/><TextBox x:Name="SearchBox" AutomationProperties.Name="파일 이름 또는 경로 검색" ToolTip="파일 이름 또는 경로 검색 (Ctrl+F)" TextChanged="FilterChanged"/></DockPanel>
 <Grid Grid.Row="2"><DataGrid x:Name="MemberGrid" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" CanUserAddRows="False" CanUserReorderColumns="False" SelectionMode="Extended" SelectionUnit="FullRow" Background="{DynamicResource Surface}" Foreground="{DynamicResource Ink}" RowBackground="{DynamicResource Surface}" RowHeight="36" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{DynamicResource Edge}" BorderBrush="{DynamicResource Edge}" BorderThickness="1" EnableRowVirtualization="True" SelectionChanged="SelectionChanged">
 <DataGrid.Resources><SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#557860"/><SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="White"/></DataGrid.Resources>
+<DataGrid.RowStyle>
+<Style TargetType="DataGridRow">
+<EventSetter Event="MouseDoubleClick" Handler="MemberDoubleClicked"/>
+<EventSetter Event="PreviewKeyDown" Handler="MemberKeyDown"/>
+</Style>
+</DataGrid.RowStyle>
 <DataGrid.Columns><DataGridTemplateColumn Header="이름" Width="2.4*" MinWidth="155" SortMemberPath="Name"><DataGridTemplateColumn.CellTemplate><DataTemplate><DockPanel><TextBlock Text="{Binding Symbol}" FontFamily="Segoe MDL2 Assets" Foreground="{Binding RelativeSource={RelativeSource AncestorType=DataGridCell}, Path=Foreground}" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="{Binding Name}" Foreground="{Binding RelativeSource={RelativeSource AncestorType=DataGridCell}, Path=Foreground}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}"/></DockPanel></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
 <DataGridTextColumn Header="경로" Binding="{Binding Location}" Width="1.3*" MinWidth="79"/><DataGridTextColumn Header="형식" Binding="{Binding Kind}" Width="67"/><DataGridTextColumn Header="크기" Binding="{Binding Bytes}" SortMemberPath="Size" Width="106"/></DataGrid.Columns></DataGrid>
 <TextBlock x:Name="NoMatches" Text="표시할 항목이 없습니다." HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" Visibility="Collapsed"/></Grid></Grid>

@@ -18,13 +18,17 @@ public partial class MainWindow : Window
     bool dark;
     readonly List<string> recent=[];
     readonly string StatePath;
+    readonly TemporaryOpen temporaryOpen;
     static string DefaultStatePath=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MooZip","workspace.json");
     sealed record Preferences(bool Dark,string[] Recent);
     public MainWindow() : this(DefaultStatePath) { }
-    internal MainWindow(string statePath)
+    internal MainWindow(string statePath) : this(statePath, TemporaryOpen.Default()) { }
+    internal MainWindow(string statePath, TemporaryOpen opener)
     {
         StatePath=statePath;
+        temporaryOpen=opener;
         InitializeComponent();
+        _ = Task.Run(temporaryOpen.Cleanup);
         dark=Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","AppsUseLightTheme",1) is 0;
         try { if(File.Exists(StatePath) && JsonSerializer.Deserialize<Preferences>(File.ReadAllText(StatePath)) is {} p) {dark=p.Dark;recent.AddRange(p.Recent.Where(File.Exists).Take(9));} } catch(IOException){} catch(JsonException){} catch(UnauthorizedAccessException){}
         ApplyTheme();DrawRecent();
@@ -61,7 +65,7 @@ public partial class MainWindow : Window
         MemberGrid.ItemsSource=value.Members;ApplyFilter();
         recent.RemoveAll(p=>string.Equals(p,value.FileName,StringComparison.OrdinalIgnoreCase));recent.Insert(0,value.FileName);
         if(recent.Count>9)recent.RemoveRange(9,recent.Count-9);DrawRecent();Save();
-        Status.Text=$"{value.Members.Length:N0}개 항목   ·   압축 파일 {ArchiveService.SizeText(value.Length)}";
+        Status.Text=$"{value.Members.Length:N0}개 항목   ·   압축 파일 {ArchiveService.SizeText(value.Length)}   ·   파일을 더블클릭하면 임시로 열립니다.";
     }
     void SetWorking(bool on)
     {
@@ -177,18 +181,86 @@ public partial class MainWindow : Window
             catch { password=null;throw; }
         });
     }
+    Member? SelectedMember => MemberGrid.SelectedItems.Count == 1 ? MemberGrid.SelectedItem as Member : null;
+
+    void RefreshSelection()
+    {
+        SelectedButton.IsEnabled = MemberGrid.SelectedItems.Count > 0;
+        OpenMemberButton.IsEnabled = SelectedMember is { } file && TemporaryOpen.Supports(file);
+    }
+
+    void MemberDoubleClicked(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left || Keyboard.Modifiers != ModifierKeys.None ||
+            sender is not DataGridRow { Item: Member { Folder: false } file }) return;
+        e.Handled = true;
+        _ = OpenMemberAsync(file);
+    }
+
+    void MemberKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.None || SelectedMember is not { Folder: false } file) return;
+        e.Handled = true;
+        if (!e.IsRepeat) _ = OpenMemberAsync(file);
+    }
+
+    void OpenMemberClicked(object sender, RoutedEventArgs e)
+    {
+        if (SelectedMember is { } file) _ = OpenMemberAsync(file);
+    }
+
+    async Task OpenMemberAsync(Member file)
+    {
+        if (job != null || catalog is not { } current || file.Folder) return;
+        if (!TemporaryOpen.Supports(file))
+        {
+            Status.Text = "이 형식은 임시 열기를 지원하지 않습니다. 파일을 저장하려면 ‘선택 풀기’를 사용하세요.";
+            return;
+        }
+        if (file.Encrypted || file.Size >= 512L * 1024 * 1024)
+        {
+            string note = file.Encrypted ? "암호가 풀린 사본이 임시 폴더에 저장됩니다." : "큰 파일을 임시 폴더에 저장합니다.";
+            if (MessageBox.Show(this, $"{note}\n24시간이 지난 뒤 MooZip을 실행할 때 정리합니다.\n\n{file.Name} ({file.Bytes}) 파일을 여시겠습니까?",
+                "MooZip · 임시 열기", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        }
+        if (file.Encrypted && password == null)
+        {
+            password = CreateWindow.AskPassword(this);
+            if (password == null) return;
+        }
+        await RunAsync("임시 열기", async (token, progress) =>
+        {
+            try
+            {
+                await Task.Run(() => temporaryOpen.Open(current, file, password, progress, token));
+                Status.Text = "임시 사본을 열었습니다. 편집한 내용은 ‘다른 이름으로 저장’하세요.";
+            }
+            catch (Win32Exception e) when (e.NativeErrorCode == 1155)
+            {
+                throw new IOException("이 파일을 열 기본 앱이 없습니다. Windows에서 기본 앱을 지정해 주세요.", e);
+            }
+            catch (Win32Exception e) when (e.NativeErrorCode == 1223) { throw new OperationCanceledException(); }
+            catch (System.Security.Cryptography.CryptographicException e) when (file.Encrypted)
+            {
+                password = null;
+                throw new InvalidDataException("암호가 맞지 않거나 파일이 손상되었습니다. 암호를 확인한 뒤 다시 열어 주세요.", e);
+            }
+            catch { if (file.Encrypted) password = null; throw; }
+        });
+    }
+
     void ApplyFilter()
     {
         if(MemberGrid.ItemsSource==null)return;
         string query=SearchBox.Text.Trim();var view=CollectionViewSource.GetDefaultView(MemberGrid.ItemsSource);
         view.Filter=o=>o is Member m && m.Path.Contains(query,StringComparison.OrdinalIgnoreCase);
-        NoMatches.Visibility=view.IsEmpty?Visibility.Visible:Visibility.Collapsed;SelectedButton.IsEnabled=MemberGrid.SelectedItems.Count>0;
+        NoMatches.Visibility=view.IsEmpty?Visibility.Visible:Visibility.Collapsed;RefreshSelection();
     }
     void Home(object s,RoutedEventArgs e){if(job!=null)return;catalog=null;password=null;MemberGrid.ItemsSource=null;BrowserPane.Visibility=Visibility.Collapsed;Landing.Visibility=Visibility.Visible;Heading.Text="압축 작업 공간";Heading.ToolTip=null;FormatTag.Text="";Status.Text="준비됨";OpenResult.Visibility=Visibility.Collapsed;DrawRecent();}
     void Theme(object s,RoutedEventArgs e){dark=!dark;ApplyTheme();Save();}
     void NewClicked(object s,RoutedEventArgs e)=>_=CreateAsync([]);
     void FilterChanged(object s,TextChangedEventArgs e)=>ApplyFilter();
-    void SelectionChanged(object s,SelectionChangedEventArgs e)=>SelectedButton.IsEnabled=MemberGrid.SelectedItems.Count>0;
+    void SelectionChanged(object s,SelectionChangedEventArgs e)=>RefreshSelection();
     void SmartClicked(object s,RoutedEventArgs e)=>_=ExtractAsync(true,false,false);
     void ExtractHereClicked(object sender, RoutedEventArgs e) => _ = ExtractHereAsync();
     Task ExtractHereAsync() => ExtractAsync(smart: false, selected: false, test: false, here: true);

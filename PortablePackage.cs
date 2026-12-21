@@ -41,7 +41,7 @@ internal static class PortablePackage
             try
             {
                 if (File.GetAttributes(current).HasFlag(FileAttributes.ReparsePoint))
-                    throw new IOException("링크가 포함된 경로에서는 업데이트할 수 없습니다. " + current);
+                    throw new IOException("링크가 포함된 경로에서는 작업할 수 없습니다. " + current);
             }
             catch (FileNotFoundException) { }
             catch (DirectoryNotFoundException) { }

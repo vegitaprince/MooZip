@@ -144,12 +144,71 @@ public static partial class ArchiveService
             if(!Path.Exists(path)) return path;
         }
     }
+    static FileInfo CheckSource(Catalog catalog)
+    {
+        var source=new FileInfo(catalog.FileName);
+        if(source.Length!=catalog.Length || source.LastWriteTimeUtc!=catalog.Stamp) throw new IOException("압축 파일이 변경되었습니다. 파일을 다시 열어 주세요.");
+        return source;
+    }
+
+    internal static void ExtractMember(Catalog catalog, Member member, string outputPath, string? password,
+        IProgress<JobInfo>? progress, CancellationToken token)
+    {
+        CheckSource(catalog);
+        if (member.Folder || !catalog.Members.Contains(member))
+            throw new InvalidDataException("압축 파일에서 열 항목을 다시 선택하세요.");
+        WriteEntries(catalog, new(Names) { [member.Path] = member }, _ => outputPath, password, progress, token);
+    }
+
+    static void WriteEntries(Catalog catalog, Dictionary<string, Member> chosen, Func<string,string?> outputPath,
+        string? password, IProgress<JobInfo>? progress, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        long total=chosen.Values.Sum(m=>Math.Max(0,m.Size)), done=0;
+        using var archive=ArchiveFactory.OpenArchive(catalog.FileName,Options(password));
+
+        var buffer=new byte[128*1024];
+        foreach(var (entry, open) in ReadEntries(archive))
+        {
+            token.ThrowIfCancellationRequested();
+
+            if(entry.IsDirectory && (entry.Key=="." || entry.Key=="./")) continue;
+            string key=SafeName(entry.Key);
+            if(!chosen.Remove(key,out var member)) continue;
+            if(entry.LinkTarget!=null || entry.IsDirectory!=member.Folder) throw new InvalidDataException("항목 정보가 일치하지 않습니다. " + key);
+            string? target=outputPath(key);
+            if(member.Folder) { if(target!=null) System.IO.Directory.CreateDirectory(target); continue; }
+            if(target!=null) System.IO.Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            using var output=target!=null ? new FileStream(target,FileMode.CreateNew,FileAccess.Write,FileShare.None) : null;
+            using var input=open();
+            // WinZip AES AE-2 uses an authentication tag and stores a zero CRC.
+            bool checkCrc=archive.Type==ArchiveType.Zip && !(entry.IsEncrypted && entry.Crc==0);
+            long bytes=0; uint crc=uint.MaxValue; int n;
+            while((n=input.Read(buffer))>0)
+            {
+                token.ThrowIfCancellationRequested();
+                bytes+=n;
+                if(member.Size>=0 && bytes>member.Size) throw new InvalidDataException("항목 크기가 일치하지 않습니다. " + key);
+                output?.Write(buffer,0,n);
+                if(checkCrc) for(int i=0;i<n;i++) crc=CrcTable[(byte)(crc^buffer[i])]^(crc>>8);
+                done+=n;
+                progress?.Report(new(key,Math.Min(1,(double)done/Math.Max(1,total))));
+            }
+            if(bytes!=member.Size || (checkCrc && ~crc!=unchecked((uint)entry.Crc)))
+                throw new InvalidDataException("데이터 검사에 실패했습니다. " + key);
+            output?.Dispose();
+            if(target!=null && member.Modified is DateTime date && date.Year>=1601) File.SetLastWriteTime(target,date);
+            if(chosen.Count==0) break;
+        }
+        if(chosen.Count!=0) throw new InvalidDataException("일부 항목을 읽지 못했습니다.");
+        token.ThrowIfCancellationRequested();
+    }
+
     // Decompress into a private staging directory. Publish complete top-level items
     // with atomic moves and never merge into an existing destination tree.
     public static string Process(Catalog catalog,string? destination,bool smart,IReadOnlyCollection<string>? selected,string? password,IProgress<JobInfo>? progress,CancellationToken token)
     {
-        var source=new FileInfo(catalog.FileName);
-        if(source.Length!=catalog.Length || source.LastWriteTimeUtc!=catalog.Stamp) throw new IOException("압축 파일이 변경되었습니다. 파일을 다시 열어 주세요.");
+        var source=CheckSource(catalog);
         HashSet<string>? keys=selected?.ToHashSet(Names);
         bool Wanted(string name)
         {
@@ -160,47 +219,11 @@ public static partial class ArchiveService
         }
         var chosen = catalog.Members.Where(m=>Wanted(m.Path)).ToDictionary(m=>m.Path,Names);
         string? stage=null;
-        long total=chosen.Values.Sum(m=>Math.Max(0,m.Size)), done=0;
         string result=destination ?? "";
         try
         {
             if(destination!=null) stage=Directory.CreateDirectory(Path.Combine(destination,".moozip-"+Guid.NewGuid().ToString("N"))).FullName;
-            using var archive=ArchiveFactory.OpenArchive(catalog.FileName,Options(password));
-
-            var buffer=new byte[128*1024];
-            foreach(var (entry, open) in ReadEntries(archive))
-            {
-                token.ThrowIfCancellationRequested();
-
-                if(entry.IsDirectory && (entry.Key=="." || entry.Key=="./")) continue;
-                string key=SafeName(entry.Key);
-                if(!chosen.Remove(key,out var member)) continue;
-                if(entry.LinkTarget!=null || entry.IsDirectory!=member.Folder) throw new InvalidDataException("항목 정보가 일치하지 않습니다. " + key);
-                string? target=stage==null ? null : Path.Combine(stage,key);
-                if(member.Folder) { if(target!=null) System.IO.Directory.CreateDirectory(target); continue; }
-                if(target!=null) System.IO.Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                using var output=target!=null ? new FileStream(target,FileMode.CreateNew,FileAccess.Write,FileShare.None) : null;
-                using var input=open();
-                // WinZip AES AE-2 uses an authentication tag and stores a zero CRC.
-                bool checkCrc=archive.Type==ArchiveType.Zip && !(entry.IsEncrypted && entry.Crc==0);
-                long bytes=0; uint crc=uint.MaxValue; int n;
-                while((n=input.Read(buffer))>0)
-                {
-                    token.ThrowIfCancellationRequested();
-                    bytes+=n;
-                    if(member.Size>=0 && bytes>member.Size) throw new InvalidDataException("항목 크기가 일치하지 않습니다. " + key);
-                    output?.Write(buffer,0,n);
-                    if(checkCrc) for(int i=0;i<n;i++) crc=CrcTable[(byte)(crc^buffer[i])]^(crc>>8);
-                    done+=n;
-                    progress?.Report(new(key,Math.Min(1,(double)done/Math.Max(1,total))));
-                }
-                if(bytes!=member.Size || (checkCrc && ~crc!=unchecked((uint)entry.Crc)))
-                    throw new InvalidDataException("데이터 검사에 실패했습니다. " + key);
-                output?.Dispose();
-                if(target!=null && member.Modified is DateTime date && date.Year>=1601) File.SetLastWriteTime(target,date);
-            }
-            if(chosen.Count!=0) throw new InvalidDataException("일부 항목을 읽지 못했습니다.");
-            token.ThrowIfCancellationRequested();
+            WriteEntries(catalog,chosen,key=>stage==null ? null : Path.Combine(stage,key),password,progress,token);
             if(stage!=null)
             {
                 var top=System.IO.Directory.GetFileSystemEntries(stage);

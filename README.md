@@ -1,12 +1,14 @@
-# MooZip 1.3.2
+# MooZip 1.4.0
 
 Windows x64용 한국어 압축 파일 관리자입니다. MooView의 회색 패널, 왼쪽 도구막대, 밝은 테마와 어두운 테마를 사용합니다.
 
-[Windows x64 포터블 ZIP 다운로드](https://github.com/vegitaprince/MooZip/releases/download/v1.3.2/MooZip-Portable-1.3.2-x64.zip) · [모든 배포 파일](https://github.com/vegitaprince/MooZip/releases/latest)
+[Windows x64 포터블 ZIP 다운로드](https://github.com/vegitaprince/MooZip/releases/download/v1.4.0/MooZip-Portable-1.4.0-x64.zip) · [모든 배포 파일](https://github.com/vegitaprince/MooZip/releases/latest)
 
 ## 실행하기
 
 공식 ZIP 전체를 계속 사용할 폴더에 풀고 **MooZip.exe**를 실행하세요. 앱에서 압축하거나 풀 때는 인증서 등록이 필요 없습니다.
+
+압축 안의 사진이나 문서를 바로 보려면 목록에서 파일을 **더블클릭**하세요. [임시 열기 사용법](#압축-안의-파일을-임시로-열기)
 
 ## Windows 11 첫 우클릭 메뉴
 
@@ -21,7 +23,7 @@ Windows 10에서는 기존 탐색기 메뉴에 등록됩니다. 파일 연결은
 
 ### Windows 11 메뉴 인증서 확인 및 등록
 
-공식 1.3.2 ZIP의 **MooZipExplorer.cer**는 Windows 11 우클릭 메뉴 확장용 자체 서명 공개 인증서입니다. 인증서의 발급 대상과 발급자는 모두 **MooZip Explorer**입니다.
+공식 1.4.0 ZIP의 **MooZipExplorer.cer**는 Windows 11 우클릭 메뉴 확장용 자체 서명 공개 인증서입니다. 인증서의 발급 대상과 발급자는 모두 **MooZip Explorer**입니다.
 
 1. 압축을 푼 **MooZip** 폴더에서 PowerShell을 열고 파일의 SHA-256을 확인하세요.
 
@@ -29,7 +31,7 @@ Windows 10에서는 기존 탐색기 메뉴에 등록됩니다. 파일 연결은
    Get-FileHash -Algorithm SHA256 -LiteralPath .\MooZipExplorer.cer
    ```
 
-2. 출력된 **Hash**를 다음 값과 대조하세요. 값이 다르면 등록을 중단하고 공식 릴리스에서 ZIP을 다시 받으세요. [MooZip 1.3.1 공식 릴리스](https://github.com/vegitaprince/MooZip/releases/tag/v1.3.1)
+2. 출력된 **Hash**를 다음 값과 대조하세요. 값이 다르면 등록을 중단하고 [MooZip 1.4.0 공식 릴리스](https://github.com/vegitaprince/MooZip/releases/tag/v1.4.0)에서 ZIP을 다시 받으세요.
 
    ```text
    BBFF0D70EEA157400ADE41B054EAFBDB6EEB96A3F1BE1DA118CC5541746D196F
@@ -58,6 +60,14 @@ MooZip을 시작할 때 GitHub에서 새 버전을 확인합니다. 최신 버�
 - 암호가 걸린 파일은 열거나 풀 때 암호를 입력합니다. 새 압축 파일은 암호 없이 생성합니다.
 - Ctrl+O로 열기, Ctrl+N으로 새로 압축, Ctrl+F로 검색합니다. 목록에서 Ctrl 또는 Shift를 누른 채 여러 항목을 선택할 수 있습니다.
 - 최근 목록과 테마는 현재 사용자 계정의 LocalAppData 아래 MooZip 폴더에 저장합니다.
+
+### 압축 안의 파일을 임시로 열기
+
+압축 파일을 열고 목록에서 보고 싶은 파일을 **더블클릭**하세요. 파일 하나를 선택한 뒤 **Enter**를 누르거나 검색창 옆의 **임시 열기**를 눌러도 됩니다. 선택한 파일만 임시 폴더에 읽기 전용으로 풀어서 Windows 기본 앱으로 엽니다.
+
+- 사진, 동영상, 음악, 텍스트, PDF, 한글 및 Office 문서 등에서 사용할 수 있습니다. 실행 파일, 스크립트, 바로가기는 임시로 열 수 없습니다.
+- 수정한 내용을 보관하려면 열어 본 앱에서 **다른 이름으로 저장**을 눌러 문서 폴더 등 원하는 위치에 저장하세요. 원래 압축 파일은 바뀌지 않습니다.
+- 암호가 풀린 사본을 저장하거나 512MB 이상인 파일을 열 때는 먼저 확인을 요청합니다. 사본은 Windows 임시 폴더 아래 MooZip-Open에 저장하며 24시간이 지난 뒤 MooZip을 실행하면 정리합니다. 다른 앱이 사용 중인 파일은 다음 실행 때 다시 정리합니다.
 
 ## 빌드
 
