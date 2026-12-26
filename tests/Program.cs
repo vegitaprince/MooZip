@@ -121,7 +121,103 @@ internal static class Program
         count = launches.Count;
         Reject<InvalidDataException>(() => opener.Open(bad, bad.Members.Single(), null, null, default), "CRC failure");
         Check(launches.Count == count && Directory.GetDirectories(cache).Length == copies, "no corrupt copy launched or left behind");
+        TestBatch(root);
         TestWindow(root, cat, safe, opener, launches);
+    }
+
+    static void TestBatch(string root)
+    {
+        Check(ArchiveService.IsArchivePath("a.zip") && ArchiveService.IsArchivePath("b.7Z") &&
+              ArchiveService.IsArchivePath("c.rar") && ArchiveService.IsArchivePath("d.Tar") &&
+              !ArchiveService.IsArchivePath("e.txt") && !ArchiveService.IsArchivePath("f"),
+              "IsArchivePath filters supported extensions");
+
+        var batchRoot = Directory.CreateDirectory(Path.Combine(root, "batch")).FullName;
+        var singleFile = Path.Combine(batchRoot, "메모.txt");
+        File.WriteAllText(singleFile, "memo");
+        var dotFolder = Directory.CreateDirectory(Path.Combine(batchRoot, "My.Folder")).FullName;
+        File.WriteAllText(Path.Combine(dotFolder, "inside.txt"), "dot");
+        var regularFolder = Directory.CreateDirectory(Path.Combine(batchRoot, "자료폴더")).FullName;
+        var nestedFile = Path.Combine(regularFolder, "하위.txt");
+        File.WriteAllText(nestedFile, "nested");
+
+        Reject<IOException>(() => ArchiveService.CreateEach([], null, false, CompressionLevel.Optimal, null, default), "CreateEach rejects empty");
+        Reject<OperationCanceledException>(() => ArchiveService.CreateEach([singleFile], null, false, CompressionLevel.Optimal, null, new CancellationToken(true)), "CreateEach cancel");
+
+        // Include parent folder and child file together: parent must be archived before child .zip is created.
+        var zipEach = ArchiveService.CreateEach([nestedFile, regularFolder, dotFolder, singleFile], null, false, CompressionLevel.Optimal, null, default);
+        Check(zipEach.Failures.Length == 0 && zipEach.Outputs.Length == 4, "CreateEach ZIP source dir count");
+        Check(File.Exists(Path.Combine(batchRoot, "메모.zip")) &&
+              File.Exists(Path.Combine(batchRoot, "My.Folder.zip")) &&
+              File.Exists(Path.Combine(batchRoot, "자료폴더.zip")) &&
+              File.Exists(Path.Combine(regularFolder, "하위.zip")),
+              "CreateEach ZIP keeps dot folder name and writes beside sources");
+        var parentCat = ArchiveService.Read(Path.Combine(batchRoot, "자료폴더.zip"), null, default);
+        Check(parentCat.Members.All(m => !m.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)),
+              "CreateEach parent archive excludes child archive created in same batch");
+
+        // Collision creates "이름 (2).zip" without overwriting.
+        var originalMemoZip = File.ReadAllBytes(Path.Combine(batchRoot, "메모.zip"));
+        var collision = ArchiveService.CreateEach([singleFile], null, false, CompressionLevel.Optimal, null, default);
+        Check(collision.Failures.Length == 0 && Path.GetFileName(collision.Outputs.Single()) == "메모 (2).zip" &&
+              File.ReadAllBytes(Path.Combine(batchRoot, "메모.zip")).SequenceEqual(originalMemoZip),
+              "CreateEach avoids overwriting existing archive");
+
+        // Explicit outputDirectory with 7Z format.
+        var outDir = Path.Combine(batchRoot, "out7z");
+        var sevenEach = ArchiveService.CreateEach([singleFile, dotFolder], outDir, true, CompressionLevel.Optimal, null, default);
+        Check(sevenEach.Failures.Length == 0 && sevenEach.Outputs.Length == 2 &&
+              File.Exists(Path.Combine(outDir, "메모.7z")) && File.Exists(Path.Combine(outDir, "My.Folder.7z")),
+              "CreateEach 7Z to outputDirectory");
+
+        // Prepare archives for ExtractSmartEach.
+        var extractRoot = Directory.CreateDirectory(Path.Combine(batchRoot, "extract")).FullName;
+        var singleRootSrc = Directory.CreateDirectory(Path.Combine(extractRoot, "단일루트")).FullName;
+        var singleRootInner = Directory.CreateDirectory(Path.Combine(singleRootSrc, "One")).FullName;
+        File.WriteAllText(Path.Combine(singleRootInner, "a.txt"), "one");
+        var singleZip = Path.Combine(extractRoot, "단일.zip");
+        ArchiveService.Create(singleZip, [singleRootInner], false, CompressionLevel.Optimal, false, null, default);
+        // Create an existing folder "One" to verify collision numbering.
+        Directory.CreateDirectory(Path.Combine(extractRoot, "One"));
+
+        var multiRootA = Directory.CreateDirectory(Path.Combine(extractRoot, "srcA")).FullName;
+        File.WriteAllText(Path.Combine(multiRootA, "x.txt"), "x");
+        var multiRootB = Path.Combine(extractRoot, "y.txt");
+        File.WriteAllText(multiRootB, "y");
+        var multi7z = Path.Combine(extractRoot, "다중.7z");
+        ArchiveService.Create(multi7z, [multiRootA, multiRootB], true, CompressionLevel.Optimal, false, null, default);
+
+        var tarSrc = Directory.CreateDirectory(Path.Combine(extractRoot, "tarsrc")).FullName;
+        File.WriteAllText(Path.Combine(tarSrc, "t1.txt"), "1");
+        File.WriteAllText(Path.Combine(tarSrc, "t2.txt"), "2");
+        var multiTar = Path.Combine(extractRoot, "묶음.tar");
+        TarFile.CreateFromDirectory(tarSrc, multiTar, false);
+
+        var corruptZip = Path.Combine(extractRoot, "손상.zip");
+        File.WriteAllText(corruptZip, "not a zip");
+
+        var zipBytes = File.ReadAllBytes(singleZip);
+        var sevenBytes = File.ReadAllBytes(multi7z);
+        var tarBytes = File.ReadAllBytes(multiTar);
+
+        Reject<IOException>(() => ArchiveService.ExtractSmartEach([], null, null, default), "ExtractSmartEach rejects empty");
+        Reject<OperationCanceledException>(() => ArchiveService.ExtractSmartEach([singleZip], null, null, new CancellationToken(true)), "ExtractSmartEach cancel");
+
+        var extSummary = ArchiveService.ExtractSmartEach([singleZip, multi7z, multiTar, corruptZip], null, null, default);
+        Check(extSummary.Outputs.Length == 3 && extSummary.Failures.Length == 1 && extSummary.Skipped == 0,
+              "ExtractSmartEach extracts valid archives and records corrupt failure");
+        Check(Path.GetFileName(extSummary.Failures[0].Source) == "손상.zip",
+              "ExtractSmartEach failure points to corrupt archive");
+        Check(File.Exists(Path.Combine(extractRoot, "One (2)", "a.txt")) &&
+              File.Exists(Path.Combine(extractRoot, "다중", "srcA", "x.txt")) &&
+              File.Exists(Path.Combine(extractRoot, "다중", "y.txt")) &&
+              File.Exists(Path.Combine(extractRoot, "묶음", "t1.txt")) &&
+              File.Exists(Path.Combine(extractRoot, "묶음", "t2.txt")),
+              "ExtractSmartEach smart-extracts single, multi, and tar archives with collision safety");
+        Check(File.ReadAllBytes(singleZip).SequenceEqual(zipBytes) &&
+              File.ReadAllBytes(multi7z).SequenceEqual(sevenBytes) &&
+              File.ReadAllBytes(multiTar).SequenceEqual(tarBytes),
+              "ExtractSmartEach leaves original archives untouched");
     }
 
     static void TestWindow(string root, Catalog catalog, Member file, TemporaryOpen opener, List<ProcessStartInfo> launches)
@@ -184,6 +280,24 @@ internal static class Program
         Verify("Enter");
         window.OpenMemberButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Verify("temporary open button");
+
+        var uiBatch = Directory.CreateDirectory(Path.Combine(root, "uibatch")).FullName;
+        var f1 = Path.Combine(uiBatch, "하나.txt");
+        var f2 = Path.Combine(uiBatch, "둘.txt");
+        File.WriteAllText(f1, "1");
+        File.WriteAllText(f2, "2");
+        var createEachTask = window.CreateEachAsync([f1, f2]);
+        PumpUntil(() => createEachTask.IsCompleted);
+        createEachTask.GetAwaiter().GetResult();
+        var z1 = Path.Combine(uiBatch, "하나.zip");
+        var z2 = Path.Combine(uiBatch, "둘.zip");
+        Check(File.Exists(z1) && File.Exists(z2), "window CreateEachAsync creates archives");
+        File.Delete(f1);
+        File.Delete(f2);
+        var extractEachTask = window.ExtractSmartEachAsync([z1, z2]);
+        PumpUntil(() => extractEachTask.IsCompleted);
+        extractEachTask.GetAwaiter().GetResult();
+        Check(File.ReadAllText(f1) == "1" && File.ReadAllText(f2) == "2", "window ExtractSmartEachAsync restores files");
         window.Close();
     }
 }

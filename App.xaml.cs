@@ -58,6 +58,16 @@ public partial class App : Application
             var inputs=e.Args.Skip(1).Where(p=>File.Exists(p) || Directory.Exists(p)).Select(Path.GetFullPath).ToArray();
             if(inputs.Length>0) window.Dispatcher.InvokeAsync(()=>window.CreateAsync(inputs));
         }
+        else if (e.Args.Length > 1 && e.Args[0] == "--create-each")
+        {
+            var inputs = e.Args.Skip(1).Where(p => File.Exists(p) || Directory.Exists(p)).Select(Path.GetFullPath).ToArray();
+            if (inputs.Length > 0) window.Dispatcher.InvokeAsync(() => window.CreateEachAsync(inputs));
+        }
+        else if (e.Args.Length > 1 && e.Args[0] == "--extract-smart-each")
+        {
+            var archives = e.Args.Skip(1).Where(p => File.Exists(p) && ArchiveService.IsArchivePath(p)).Select(Path.GetFullPath).ToArray();
+            if (archives.Length > 0) window.Dispatcher.InvokeAsync(() => window.ExtractSmartEachAsync(archives));
+        }
         else if (e.Args is [string verb, string archive] && verb is "--extract-smart" or "--extract-here" or "--extract-to")
             window.Dispatcher.InvokeAsync(() => window.OpenFromExplorerAsync(Path.GetFullPath(archive), verb));
         else if(e.Args.FirstOrDefault() is string path && File.Exists(path))

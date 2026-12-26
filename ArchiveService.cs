@@ -19,9 +19,13 @@ public sealed record Member(string Path, bool Folder, long Size, DateTime? Modif
 }
 public sealed record Catalog(string FileName, Member[] Members, string Format, long Length, DateTime Stamp);
 public sealed record JobInfo(string Name, double Fraction);
+public sealed record BatchFailure(string Source, string Message);
+public sealed record BatchSummary(string[] Outputs, BatchFailure[] Failures, int Skipped);
 public static partial class ArchiveService
 {
     static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
+    static readonly string[] SupportedExtensions = [".zip", ".7z", ".rar", ".tar"];
+    public static bool IsArchivePath(string path) => SupportedExtensions.Contains(Path.GetExtension(path), Names);
     [GeneratedRegex(@"^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:LPT|COM)[0-9¹²³])(?:\.|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DeviceName();
     public static string SizeText(long value)
@@ -247,6 +251,93 @@ public static partial class ArchiveService
             return result;
         }
         finally { if(stage!=null && System.IO.Directory.Exists(stage)) System.IO.Directory.Delete(stage,true); }
+    }
+    public static string EachArchivePath(string source, string? outputDirectory, bool seven)
+    {
+        string trimmed = Path.TrimEndingDirectorySeparator(Path.GetFullPath(source));
+        string dir = outputDirectory ?? Path.GetDirectoryName(trimmed) ?? throw new IOException("저장 위치를 확인할 수 없습니다. " + source);
+        bool isDir = Directory.Exists(trimmed);
+        string fileName = Path.GetFileName(trimmed);
+        string stem = isDir ? fileName : Path.GetFileNameWithoutExtension(fileName);
+        if (string.IsNullOrWhiteSpace(stem)) stem = fileName;
+        if (string.IsNullOrWhiteSpace(stem)) throw new IOException("압축 파일 이름을 만들 수 없습니다. " + source);
+        string ext = seven ? ".7z" : ".zip";
+        return AvailablePath(dir, stem + ext, folder: false);
+    }
+    sealed class OffsetProgress(IProgress<JobInfo>? inner, int index, int count, string label) : IProgress<JobInfo>
+    {
+        public void Report(JobInfo value) => inner?.Report(new($"{label} · {value.Name}", Math.Min(1, (index + value.Fraction) / count)));
+    }
+    public static BatchSummary CreateEach(IEnumerable<string> sources, string? outputDirectory, bool seven, CompressionLevel level, IProgress<JobInfo>? progress, CancellationToken token)
+    {
+        var items = sources.Select(p => Path.TrimEndingDirectorySeparator(Path.GetFullPath(p)))
+            .Distinct(Names)
+            .OrderBy(p => p.Length)
+            .ToArray();
+        if (items.Length == 0) throw new IOException("압축할 파일이나 폴더를 추가하세요.");
+        if (outputDirectory != null) Directory.CreateDirectory(outputDirectory);
+        var outputs = new List<string>();
+        var failures = new List<BatchFailure>();
+        for (int i = 0; i < items.Length; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            string source = items[i];
+            try
+            {
+                string dest = EachArchivePath(source, outputDirectory, seven);
+                string label = $"({i + 1}/{items.Length}) {Path.GetFileName(dest)}";
+                progress?.Report(new(label, (double)i / items.Length));
+                var itemProgress = progress == null ? null : new OffsetProgress(progress, i, items.Length, label);
+                Create(dest, [source], seven, level, replace: false, itemProgress, token);
+                outputs.Add(dest);
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex) { failures.Add(new(source, ex.Message)); }
+        }
+        progress?.Report(new("완료", 1));
+        return new BatchSummary(outputs.ToArray(), failures.ToArray(), 0);
+    }
+    public static BatchSummary ExtractSmartEach(IEnumerable<string> archives, Func<string, string?>? askPassword, IProgress<JobInfo>? progress, CancellationToken token)
+    {
+        var items = archives.Select(Path.GetFullPath).Distinct(Names).ToArray();
+        if (items.Length == 0) throw new IOException("풀 압축 파일을 선택하세요.");
+        var outputs = new List<string>();
+        var failures = new List<BatchFailure>();
+        int skipped = 0;
+        for (int i = 0; i < items.Length; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            string archive = items[i];
+            try
+            {
+                string label = $"({i + 1}/{items.Length}) {Path.GetFileName(archive)}";
+                string destination = Path.GetDirectoryName(archive) ?? throw new IOException("압축 파일의 폴더를 확인할 수 없습니다. " + archive);
+                progress?.Report(new(label, (double)i / items.Length));
+                string? password = null;
+                Catalog catalog;
+                try { catalog = Read(archive, null, token); }
+                catch (Exception e) when (e.ToString().Contains("password", StringComparison.OrdinalIgnoreCase) || e.ToString().Contains("cryptographic", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (askPassword == null) throw;
+                    password = askPassword(archive);
+                    if (password == null) { skipped++; continue; }
+                    catalog = Read(archive, password, token);
+                }
+                if (password == null && catalog.Members.Any(m => m.Encrypted))
+                {
+                    if (askPassword == null) throw new InvalidDataException("암호가 필요한 압축 파일입니다. " + Path.GetFileName(archive));
+                    password = askPassword(archive);
+                    if (password == null) { skipped++; continue; }
+                }
+                var itemProgress = progress == null ? null : new OffsetProgress(progress, i, items.Length, label);
+                string outPath = Process(catalog, destination, smart: true, selected: null, password, itemProgress, token);
+                outputs.Add(outPath);
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex) { failures.Add(new(archive, ex.Message)); }
+        }
+        progress?.Report(new("완료", 1));
+        return new BatchSummary(outputs.ToArray(), failures.ToArray(), skipped);
     }
     static IEnumerable<(IEntry Entry, Func<Stream> Open)> ReadEntries(IArchive archive)
     {

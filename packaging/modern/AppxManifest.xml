@@ -7,7 +7,7 @@
  xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
  IgnorableNamespaces="uap uap10 com desktop4 desktop5 rescap">
- <Identity Name="vegitaprince.MooZip.Explorer" Publisher="CN=MooZip Explorer" Version="1.2.0.0" ProcessorArchitecture="x64"/>
+ <Identity Name="vegitaprince.MooZip.Explorer" Publisher="CN=MooZip Explorer" Version="1.5.0.0" ProcessorArchitecture="x64"/>
  <Properties><DisplayName>MooZip</DisplayName><PublisherDisplayName>MooZip</PublisherDisplayName><Logo>MenuAssets\Logo.png</Logo><uap10:AllowExternalContent>true</uap10:AllowExternalContent></Properties>
  <Resources><Resource Language="ko-KR"/></Resources>
  <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0"/></Dependencies>
@@ -16,13 +16,15 @@
  <Extensions>
  <com:Extension Category="windows.comServer"><com:ComServer><com:SurrogateServer DisplayName="MooZip">
  <com:Class Id="60F872E6-1916-4F9B-8951-D20ACCDFA3C8" Path="MooZipShell.dll" ThreadingModel="STA"/>
+ <com:Class Id="E1A4C8D2-7B3F-4E91-9A62-5C8D3E1F2A40" Path="MooZipShell.dll" ThreadingModel="STA"/>
  <com:Class Id="2B3CBA82-331B-4D81-B55E-ED16A6761E27" Path="MooZipShell.dll" ThreadingModel="STA"/>
+ <com:Class Id="9D4E2B7A-3C18-4F65-8B21-6E0A4C7D9F12" Path="MooZipShell.dll" ThreadingModel="STA"/>
  <com:Class Id="73984C1E-398E-4184-9F86-16BBCDF067B5" Path="MooZipShell.dll" ThreadingModel="STA"/>
  <com:Class Id="B987CEF9-F798-46C8-860F-39440CF47998" Path="MooZipShell.dll" ThreadingModel="STA"/>
  </com:SurrogateServer></com:ComServer></com:Extension>
  <desktop4:Extension Category="windows.fileExplorerContextMenus"><desktop4:FileExplorerContextMenus>
- <desktop5:ItemType Type="*"><desktop5:Verb Id="Compress" Clsid="60F872E6-1916-4F9B-8951-D20ACCDFA3C8"/></desktop5:ItemType>
- <desktop5:ItemType Type="Directory"><desktop5:Verb Id="Compress" Clsid="60F872E6-1916-4F9B-8951-D20ACCDFA3C8"/></desktop5:ItemType>
+ <desktop5:ItemType Type="*"><desktop5:Verb Id="SmartExtractEach" Clsid="9D4E2B7A-3C18-4F65-8B21-6E0A4C7D9F12"/><desktop5:Verb Id="Compress" Clsid="60F872E6-1916-4F9B-8951-D20ACCDFA3C8"/><desktop5:Verb Id="CompressEach" Clsid="E1A4C8D2-7B3F-4E91-9A62-5C8D3E1F2A40"/></desktop5:ItemType>
+ <desktop5:ItemType Type="Directory"><desktop5:Verb Id="Compress" Clsid="60F872E6-1916-4F9B-8951-D20ACCDFA3C8"/><desktop5:Verb Id="CompressEach" Clsid="E1A4C8D2-7B3F-4E91-9A62-5C8D3E1F2A40"/></desktop5:ItemType>
  <desktop5:ItemType Type=".zip"><desktop5:Verb Id="SmartExtract" Clsid="2B3CBA82-331B-4D81-B55E-ED16A6761E27"/><desktop5:Verb Id="ExtractHere" Clsid="73984C1E-398E-4184-9F86-16BBCDF067B5"/><desktop5:Verb Id="ExtractTo" Clsid="B987CEF9-F798-46C8-860F-39440CF47998"/></desktop5:ItemType>
  <desktop5:ItemType Type=".7z"><desktop5:Verb Id="SmartExtract" Clsid="2B3CBA82-331B-4D81-B55E-ED16A6761E27"/><desktop5:Verb Id="ExtractHere" Clsid="73984C1E-398E-4184-9F86-16BBCDF067B5"/><desktop5:Verb Id="ExtractTo" Clsid="B987CEF9-F798-46C8-860F-39440CF47998"/></desktop5:ItemType>
  <desktop5:ItemType Type=".rar"><desktop5:Verb Id="SmartExtract" Clsid="2B3CBA82-331B-4D81-B55E-ED16A6761E27"/><desktop5:Verb Id="ExtractHere" Clsid="73984C1E-398E-4184-9F86-16BBCDF067B5"/><desktop5:Verb Id="ExtractTo" Clsid="B987CEF9-F798-46C8-860F-39440CF47998"/></desktop5:ItemType>

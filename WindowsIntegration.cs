@@ -11,7 +11,11 @@ internal static class WindowsIntegration
     const string Capabilities = @"Software\MooZip\Capabilities";
     const string Registered = @"Software\RegisteredApplications";
     const string ClassId = "{60F872E6-1916-4F9B-8951-D20ACCDFA3C8}";
+    const string CompressEachClassId = "{E1A4C8D2-7B3F-4E91-9A62-5C8D3E1F2A40}";
+    const string SmartExtractEachClassId = "{9D4E2B7A-3C18-4F65-8B21-6E0A4C7D9F12}";
     const string CompressMenu = Classes + @"AllFilesystemObjects\shell\MooZip.Create";
+    const string CompressEachMenu = Classes + @"AllFilesystemObjects\shell\MooZip.CreateEach";
+    const string SmartExtractEachMenu = Classes + @"*\shell\MooZip.ExtractSmartEach";
     static readonly string[] Extensions = [".zip", ".7z", ".rar", ".tar"];
     static string Exe => Path.Combine(AppContext.BaseDirectory, "MooZip.exe");
     static string Icon => $"\"{Exe}\",0";
@@ -130,12 +134,23 @@ internal static class WindowsIntegration
         {
             string dll = Path.Combine(AppContext.BaseDirectory, "MooZipShell.dll");
             if (!File.Exists(dll)) throw new FileNotFoundException("탐색기 메뉴 파일을 찾을 수 없습니다.", dll);
-            Set(Classes + @"CLSID\" + ClassId + @"\InprocServer32", "", dll);
-            Set(Classes + @"CLSID\" + ClassId + @"\InprocServer32", "ThreadingModel", "Apartment");
+            foreach (string clsid in new[] { ClassId, CompressEachClassId, SmartExtractEachClassId })
+            {
+                Set(Classes + @"CLSID\" + clsid + @"\InprocServer32", "", dll);
+                Set(Classes + @"CLSID\" + clsid + @"\InprocServer32", "ThreadingModel", "Apartment");
+            }
             Set(CompressMenu, "MUIVerb", "MooZip으로 압축…");
             Set(CompressMenu, "Icon", Icon);
             Set(CompressMenu, "MultiSelectModel", "Player");
             Set(CompressMenu, "ExplorerCommandHandler", ClassId);
+            Set(CompressEachMenu, "MUIVerb", "각각 압축하기");
+            Set(CompressEachMenu, "Icon", Icon);
+            Set(CompressEachMenu, "MultiSelectModel", "Player");
+            Set(CompressEachMenu, "ExplorerCommandHandler", CompressEachClassId);
+            Set(SmartExtractEachMenu, "MUIVerb", "각각 알아서 풀기");
+            Set(SmartExtractEachMenu, "Icon", Icon);
+            Set(SmartExtractEachMenu, "MultiSelectModel", "Player");
+            Set(SmartExtractEachMenu, "ExplorerCommandHandler", SmartExtractEachClassId);
             foreach (var ext in Extensions)
             {
                 var menu = ArchiveMenu(ext);
@@ -170,8 +185,11 @@ internal static class WindowsIntegration
     static void RemoveMenus()
     {
         DeleteTree(CompressMenu);
+        DeleteTree(CompressEachMenu);
+        DeleteTree(SmartExtractEachMenu);
         foreach (string ext in Extensions) DeleteTree(ArchiveMenu(ext));
-        DeleteTree(Classes + @"CLSID\" + ClassId);
+        foreach (string clsid in new[] { ClassId, CompressEachClassId, SmartExtractEachClassId })
+            DeleteTree(Classes + @"CLSID\" + clsid);
     }
     internal static void Uninstall()
     {

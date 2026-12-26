@@ -142,16 +142,81 @@ public partial class MainWindow : Window
         var d=new OpenFileDialog{Title="압축 파일 열기",Filter="지원 압축 파일|*.zip;*.7z;*.rar;*.tar|모든 파일|*.*"};
         if(d.ShowDialog(this)==true)_=OpenAsync(d.FileName);
     }
-    internal async Task CreateAsync(string[] initial)
+    internal async Task CreateAsync(string[] initial, bool each = false)
     {
         if(job!=null)return;
-        var dialog=new CreateWindow(this,initial);
+        var dialog=new CreateWindow(this,initial,each);
         if(dialog.ShowDialog()!=true || dialog.Request is not {} request)return;
+        if(request.Each)
+        {
+            await RunCreateEachAsync(request.Sources,request.Destination,request.Seven,request.Level);
+            return;
+        }
         await RunAsync("압축하기",async(token,progress)=>{
-            await Task.Run(()=>ArchiveService.Create(request.Destination,request.Sources,request.Seven,request.Level,request.Replace,progress,token));
-            var value=await Task.Run(()=>ArchiveService.Read(request.Destination,null,token));
-            password=null;Display(value);Result(Path.GetDirectoryName(request.Destination)!,"압축 완료   ·   "+ArchiveService.SizeText(value.Length));
+            string destination=request.Destination!;
+            await Task.Run(()=>ArchiveService.Create(destination,request.Sources,request.Seven,request.Level,request.Replace,progress,token));
+            var value=await Task.Run(()=>ArchiveService.Read(destination,null,token));
+            password=null;Display(value);Result(Path.GetDirectoryName(destination)!,"압축 완료   ·   "+ArchiveService.SizeText(value.Length));
         });
+    }
+    internal Task CreateEachAsync(string[] sources) =>
+        RunCreateEachAsync(sources, outputDirectory: null, seven: false, level: System.IO.Compression.CompressionLevel.Optimal);
+    async Task RunCreateEachAsync(string[] sources, string? outputDirectory, bool seven, System.IO.Compression.CompressionLevel level)
+    {
+        if(job!=null)return;
+        await RunAsync("각각 압축하기",async(token,progress)=>{
+            var summary=await Task.Run(()=>ArchiveService.CreateEach(sources,outputDirectory,seven,level,progress,token));
+            if(summary.Outputs.Length>0)
+            {
+                string folder=outputDirectory ?? Path.GetDirectoryName(summary.Outputs[0])!;
+                string message=summary.Failures.Length==0
+                    ? $"각각 압축 완료   ·   {summary.Outputs.Length:N0}개 압축 파일"
+                    : $"각각 압축 완료   ·   {summary.Outputs.Length:N0}개 성공, {summary.Failures.Length:N0}개 실패";
+                Result(folder,message);
+            }
+            else if(summary.Failures.Length>0)
+                Status.Text=$"각각 압축 실패   ·   {summary.Failures.Length:N0}개 실패";
+            ShowBatchFailures("각각 압축",summary.Failures);
+        });
+    }
+    internal async Task ExtractSmartEachAsync(string[] archives)
+    {
+        if(job!=null || archives.Length==0)return;
+        await RunAsync("각각 알아서 풀기",async(token,progress)=>{
+            var summary=await Task.Run(()=>ArchiveService.ExtractSmartEach(
+                archives,
+                path=>Dispatcher.Invoke(()=>CreateWindow.AskPassword(this,Path.GetFileName(path))),
+                progress,
+                token));
+            if(summary.Outputs.Length==0 && summary.Failures.Length==0 && summary.Skipped>0)
+            {
+                Status.Text="작업을 취소했습니다.";
+                return;
+            }
+            if(summary.Outputs.Length>0)
+            {
+                string folder=Path.GetDirectoryName(archives[0])!;
+                if(summary.Failures.Length==0 && summary.Skipped==0)
+                    Result(folder,$"각각 알아서 풀기 완료   ·   {summary.Outputs.Length:N0}개 압축 파일");
+                else
+                {
+                    var parts=new List<string>{$"{summary.Outputs.Length:N0}개 성공"};
+                    if(summary.Failures.Length>0) parts.Add($"{summary.Failures.Length:N0}개 실패");
+                    if(summary.Skipped>0) parts.Add($"{summary.Skipped:N0}개 건너뜀");
+                    Result(folder,"각각 알아서 풀기 완료   ·   "+string.Join(", ",parts));
+                }
+            }
+            else if(summary.Failures.Length>0)
+                Status.Text=$"각각 알아서 풀기 실패   ·   {summary.Failures.Length:N0}개 실패";
+            ShowBatchFailures("각각 알아서 풀기",summary.Failures);
+        });
+    }
+    void ShowBatchFailures(string title, BatchFailure[] failures)
+    {
+        if(failures.Length==0)return;
+        var lines=failures.Take(10).Select(f=>$"• {Path.GetFileName(f.Source)}: {f.Message}").ToList();
+        if(failures.Length>10) lines.Add($"외 {failures.Length-10:N0}건");
+        MessageBox.Show(this,string.Join("\n",lines),"MooZip · "+title+" 일부 실패",MessageBoxButton.OK,MessageBoxImage.Warning);
     }
     void Result(string path,string msg){resultPath=path;Status.Text=msg;OpenResult.Visibility=Visibility.Visible;}
     async Task ExtractAsync(bool smart,bool selected,bool test,bool here=false)
@@ -259,6 +324,13 @@ public partial class MainWindow : Window
     void Home(object s,RoutedEventArgs e){if(job!=null)return;catalog=null;password=null;MemberGrid.ItemsSource=null;BrowserPane.Visibility=Visibility.Collapsed;Landing.Visibility=Visibility.Visible;Heading.Text="압축 작업 공간";Heading.ToolTip=null;FormatTag.Text="";Status.Text="준비됨";OpenResult.Visibility=Visibility.Collapsed;DrawRecent();}
     void Theme(object s,RoutedEventArgs e){dark=!dark;ApplyTheme();Save();}
     void NewClicked(object s,RoutedEventArgs e)=>_=CreateAsync([]);
+    void CreateEachClicked(object s,RoutedEventArgs e)=>_=CreateAsync([],each:true);
+    void ExtractEachClicked(object s,RoutedEventArgs e)
+    {
+        if(job!=null)return;
+        var d=new OpenFileDialog{Multiselect=true,Title="각각 알아서 풀 압축 파일 선택",Filter="지원 압축 파일|*.zip;*.7z;*.rar;*.tar|모든 파일|*.*"};
+        if(d.ShowDialog(this)==true && d.FileNames.Length>0)_=ExtractSmartEachAsync(d.FileNames);
+    }
     void FilterChanged(object s,TextChangedEventArgs e)=>ApplyFilter();
     void SelectionChanged(object s,SelectionChangedEventArgs e)=>RefreshSelection();
     void SmartClicked(object s,RoutedEventArgs e)=>_=ExtractAsync(true,false,false);
@@ -273,8 +345,9 @@ public partial class MainWindow : Window
     async void Dropped(object s,DragEventArgs e)
     {
         if(job!=null || e.Data.GetData(DataFormats.FileDrop) is not string[] paths || paths.Length==0)return;
-        string[] formats=[".zip",".7z",".rar",".tar"];
-        if(paths.Length==1 && File.Exists(paths[0]) && formats.Contains(Path.GetExtension(paths[0]),StringComparer.OrdinalIgnoreCase))await OpenAsync(paths[0]);else await CreateAsync(paths);
+        if(paths.Length==1 && File.Exists(paths[0]) && ArchiveService.IsArchivePath(paths[0]))await OpenAsync(paths[0]);
+        else if(paths.Length>1 && paths.All(p=>File.Exists(p) && ArchiveService.IsArchivePath(p)))await ExtractSmartEachAsync(paths);
+        else await CreateAsync(paths);
     }
     void Shortcut(object s,KeyEventArgs e)
     {
